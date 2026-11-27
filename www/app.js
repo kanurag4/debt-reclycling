@@ -116,6 +116,13 @@ const DEFAULTS = {
   tab: 'offset', repaymentManual: false, stampDutyManual: false,
 };
 
+// One-line explanation under the tabs (defined up here: switchTab() runs during page load)
+const TAB_EXPLAINERS = {
+  offset: 'You have cash in your offset account. Use it to pay down your home loan, then borrow the same amount back as a separate investment loan and buy shares. Interest on the investment loan is tax-deductible; interest on your home loan isn\'t.',
+  stocks: 'Borrow against the equity in your home on a separate investment loan and buy shares or ETFs. The interest is tax-deductible, and dividends plus the tax saving go towards paying off your home loan faster.',
+  property: 'Use the equity in your home for an investment property\'s deposit and stamp duty, and borrow the rest. Rent and tax savings help cover the loans, and the property\'s growth builds your wealth.',
+};
+
 const STAMP_DUTY_RATES = {
   NSW: 0.039, VIC: 0.055, QLD: 0.035, SA: 0.040,
   WA: 0.035, TAS: 0.035, ACT: 0.035, NT: 0.045,
@@ -187,6 +194,9 @@ if (!isNative) {
   const copyLinkBtn = document.getElementById('copyLinkBtn');
   if (copyLinkBtn) copyLinkBtn.style.display = 'none';
 }
+// Results show straight away and follow every change (2026-11-28); the Calculate button still works.
+updateTabExplainer();
+onCalculate(true);
 
 // ── Cross-tool scenario links & profile pre-fill ───────────────────────────────
 
@@ -303,7 +313,16 @@ function bindEvents() {
   els.stampDuty.addEventListener('input', () => { updateInvLoanRepay(); updateNetEquity(); });
 
   els.years.addEventListener('input', updateYearsLabel);
-  els.calculateBtn.addEventListener('click', onCalculate);
+  els.calculateBtn.addEventListener('click', () => onCalculate());
+  const inputPanel = document.querySelector('.input-panel');
+  if (inputPanel) {
+    ['input', 'change'].forEach(type => inputPanel.addEventListener(type, scheduleLiveCalc));
+    // Reset buttons (repayment, stamp duty, maintenance) change values without an input event.
+    inputPanel.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (b && b !== els.calculateBtn) scheduleLiveCalc();
+    });
+  }
   els.resetBtn.addEventListener('click', onReset);
   els.downloadPdfBtn.addEventListener('click', () => window.print());
 
@@ -322,7 +341,16 @@ function switchTab(tab) {
   document.querySelectorAll('.strategy-fields').forEach(el => el.classList.remove('active'));
   $(`fields-${tab}`).classList.add('active');
   $('inv-stocks-fields').style.display = tab === 'property' ? 'none' : '';
+  const cgtField = $('cgtRulesField');
+  if (cgtField) cgtField.style.display = tab === 'property' ? 'none' : '';
   updateInvLoanRepay();
+  updateTabExplainer();
+  scheduleLiveCalc();
+}
+
+function updateTabExplainer() {
+  const el = $('tabExplainer');
+  if (el) el.textContent = TAB_EXPLAINERS[activeTab] || '';
 }
 
 // ── Auto-repayment ─────────────────────────────────────────────────────────────
@@ -627,12 +655,21 @@ function onReset() {
   updateInvLoanRepay();
   updateNetEquity();
   updateYearsLabel();
-  hideResults();
+  scheduleLiveCalc();
 }
 
 // ── Calculate ─────────────────────────────────────────────────────────────────
 
-function onCalculate() {
+// Live recalculation: any input, select, checkbox or button in the inputs panel re-runs it after a short pause,
+// once the field's own handlers (comma formatting, auto repayment / stamp duty / maintenance) have run.
+var liveCalcTimer = null; // var, not let: switchTab() runs during load, before this line executes
+function scheduleLiveCalc() {
+  clearTimeout(liveCalcTimer);
+  liveCalcTimer = setTimeout(() => onCalculate(true), 300);
+}
+
+// silent = live update (typing, tab switch, page load): never scrolls the page.
+function onCalculate(silent = false) {
   saveToStorage();
 
   const loanBalance      = parseMoney(els.loanBalance);
@@ -682,17 +719,21 @@ function onCalculate() {
   const frankingPct = (parseFloat(els.frankingPct.value) || 0) / 100;
   const maintenanceCost = activeTab === 'property' ? parseMoney(els.maintenanceCost) : 0;
 
-  const negativeGearingRestricted = activeTab === 'property' && els.propertyType.value === 'established-new';
   const cgtRules     = activeTab === 'property' ? 'post-budget' : els.cgtRules.value;
   const ipPrice      = activeTab === 'property' ? parseMoney(els.ipPrice) : 0;
   const inflationRate = (parseFloat(els.inflationRate.value) || 0) / 100;
 
+  // Property mode models the whole property (calc/recycling.js): the released equity pays the deposit + stamp duty
+  // and an investment loan covers the rest; offset mode's baseline keeps the cash in the offset.
   const scenarioInputs = {
+    mode: activeTab,
     loanBalance, interestRate, investmentRate, investmentLoanTerm,
     monthlyRepayment, recycleAmount,
     taxRate, investmentReturn, dividendYield, frankingPct, maintenanceCost,
     years, propertyValue, releaseAmount,
-    negativeGearingRestricted, cgtRules, ipPrice, inflationRate,
+    cgtRules, ipPrice, inflationRate,
+    stampDuty:    activeTab === 'property' ? parseMoney(els.stampDuty) : 0,
+    propertyType: activeTab === 'property' ? els.propertyType.value : undefined,
   };
 
   const rows = runScenario(scenarioInputs);
@@ -715,7 +756,7 @@ function onCalculate() {
   }
 
   renderResults(rows, years, { totalTaxSaved, rowsHigh, rowsLow, rowsPreBudget });
-  els.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!silent) els.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────
@@ -819,18 +860,20 @@ function renderResults(rows, years, { totalTaxSaved, rowsHigh = null, rowsLow = 
     els.cardWealthPreBudgetSub.textContent = `under pre-2026 rules`;
   }
 
-  // Verdict
+  // Verdict: the answer in plain words, first thing on the results side
   const v = els.verdict;
+  const afterCgt = ` (${formatCurrency(wealthGainCGT)} if you sold everything then and paid capital gains tax)`;
   if (wealthGain > 50000) {
     v.className   = 'verdict pass';
-    v.textContent = `Profitable — recycling builds ${formatCurrency(wealthGain)} more wealth over ${years} years.`;
+    v.textContent = `After ${years} years, recycling leaves you about ${formatCurrency(wealthGain)} better off than not recycling${afterCgt}.`;
   } else if (wealthGain > 0) {
     v.className   = 'verdict warn';
-    v.textContent = `Marginal benefit — ${formatCurrency(wealthGain)} ahead after ${years} years. Consider transaction costs.`;
+    v.textContent = `After ${years} years, recycling leaves you only about ${formatCurrency(wealthGain)} better off${afterCgt}: a small gain for the extra debt and risk.`;
   } else {
     v.className   = 'verdict fail';
-    v.textContent = `Not beneficial under these assumptions — recycling trails by ${formatCurrency(Math.abs(wealthGain))}.`;
+    v.textContent = `With these numbers, recycling leaves you about ${formatCurrency(Math.abs(wealthGain))} worse off after ${years} years than not recycling.`;
   }
+  renderWithWithout(last, years);
 
   // Out-of-pocket note (negatively geared)
   const year1CashFlow = first.netCashFlow;
@@ -945,6 +988,31 @@ function renderLineChart(canvasId, labels, datasets, existingChart, setChart) {
     },
   });
   setChart(chart);
+}
+
+// Side-by-side "with / without recycling" after the projection. The home's value is the same either way, so it
+// is left out of both columns.
+function renderWithWithout(last, years) {
+  const el = $('withWithout');
+  if (!el) return;
+  const invLabel = activeTab === 'property' ? 'Investment property' : 'Shares / ETFs';
+  const withoutAssetsLabel = activeTab === 'offset' ? 'Cash in offset / savings' : 'Savings';
+  const rows = [
+    [invLabel, last.investmentValue, null],
+    [withoutAssetsLabel, last.recyclerCash || 0, last.baselineAssets || 0],
+    ['Home loan', -last.nonDeductibleBalance, -last.baselineBalance],
+    ['Investment loan', -last.deductibleBalance, null],
+  ];
+  const cell = (n) => n === null ? '<td class="ww-none">—</td>'
+    : `<td class="${n < 0 ? 'ww-owe' : ''}">${n < 0 ? '−' : ''}${formatCurrency(Math.abs(n))}</td>`;
+  el.innerHTML = `<h3>Where you'd be after ${years} years</h3>
+    <table class="ww-table">
+      <thead><tr><th></th><th>With recycling</th><th>Without</th></tr></thead>
+      <tbody>${rows.filter(([, a, b]) => (a || 0) !== 0 || (b || 0) !== 0)
+        .map(([l, a, b]) => `<tr><th scope="row">${l}</th>${cell(a)}${cell(b)}</tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Net position</th>${cell(last.netWealthRecycling)}${cell(last.netWealthBaseline)}</tr></tfoot>
+    </table>
+    <p class="ww-note">Your home's value is the same either way, so it's left out. Before any capital gains tax on selling.</p>`;
 }
 
 function hideResults() {

@@ -176,12 +176,14 @@ test('omitting maintenanceCost → same netCashFlow as maintenanceCost=0 (backwa
   near(rowsDefault[0].netCashFlow, rowsZero[0].netCashFlow, 0.01);
 });
 
-test('maintenanceCost reduces netCashFlow by maintenanceCost × (1 − taxRate)', () => {
+// Maintenance is a property cost (2026-11-28): it grows with the property and is deductible.
+const PROP = { ...BASE, mode: 'property', ipPrice: 600000, stampDuty: 0, investmentReturn: 0.09, dividendYield: 0.04,
+  investmentRate: 0.06, propertyType: 'existing' };
+test('property: maintenanceCost reduces netCashFlow by its grown amount × (1 − taxRate)', () => {
   const cost = 6000;
-  const rowsNo   = runScenario({ ...BASE, maintenanceCost: 0 });
-  const rowsWith = runScenario({ ...BASE, maintenanceCost: cost });
-  const expectedReduction = cost * (1 - BASE.taxRate);  // deductible expense
-  near(rowsNo[0].netCashFlow - rowsWith[0].netCashFlow, expectedReduction, 1);
+  const rowsNo   = runScenario({ ...PROP, maintenanceCost: 0 });
+  const rowsWith = runScenario({ ...PROP, maintenanceCost: cost });
+  near(rowsNo[0].netCashFlow - rowsWith[0].netCashFlow, cost * 1.05 * (1 - BASE.taxRate), 1);
 });
 
 // ── Negative gearing restriction ────────────────────────────────────────────
@@ -199,17 +201,18 @@ test('negativeGearingRestricted=false → taxSaving = (interest + maintenance) �
   near(rows[0].taxSaving, 2070, 1);
 });
 
-test('negativeGearingRestricted=true, negatively geared → taxSaving capped at grossDividends × taxRate', () => {
-  const rows = runScenario({ ...BASE, negativeGearingRestricted: true });
-  // grossDividends = 100k × 4% = $4,000; capped taxSaving = 4000 × 0.345 = 1380
-  near(rows[0].taxSaving, 1380, 1);
+// Established property bought after 12 May 2026: from year 2 (1 July 2027) deductions are capped at the rent.
+test('established-new property, year 2: deductions claimed capped at the rent', () => {
+  const rows = runScenario({ ...PROP, propertyType: 'established-new' });
+  const rent2 = 600000 * 1.05 * 1.05 * 0.04;
+  near(rows[1].taxSaving, rent2 * BASE.taxRate, 1);
 });
 
-test('negativeGearingRestricted=true, negatively geared → netCashFlow lower than unrestricted', () => {
-  const rowsUnrestricted = runScenario({ ...BASE, negativeGearingRestricted: false });
-  const rowsRestricted   = runScenario({ ...BASE, negativeGearingRestricted: true });
-  assert.ok(rowsRestricted[0].netCashFlow < rowsUnrestricted[0].netCashFlow,
-    'restricted cashflow should be lower than unrestricted');
+test('established-new property: year 1 (before 1 July 2027) unrestricted; year 2 cash flow lower than existing', () => {
+  const ex = runScenario({ ...PROP, propertyType: 'existing' });
+  const en = runScenario({ ...PROP, propertyType: 'established-new' });
+  near(en[0].netCashFlow, ex[0].netCashFlow, 0.01);
+  assert.ok(en[1].netCashFlow < ex[1].netCashFlow);
 });
 
 test('negativeGearingRestricted=true, positively geared → taxSaving unchanged vs unrestricted', () => {
@@ -284,7 +287,7 @@ test('property tab: CGT based on full ipPrice growth, not equity-only investment
   // cgtLiability = 30k × 0.345 ≈ 10350
   // Shares-only CGT would be: 100k×0.03=3k gain → 3k×0.345≈1035 (much smaller)
   const rows = runScenario({
-    ...BASE, ipPrice: 600000,
+    ...BASE, ipPrice: 600000, propertyType: 'established-new',
     investmentReturn: 0.09, dividendYield: 0.04,  // ipGrowthRate = 0.05
     cgtRules: 'post-budget', inflationRate: 0,
   });
@@ -296,9 +299,56 @@ test('property tab CGT with 2.5% inflation: indexed gain reduces liability', () 
   // indexedCostBase yr1 = 600k × 1.025 = 615k; fullPropertyValue = 630k; indexedGain = 15k
   // cgtLiability = 15k × 0.345 ≈ 5175
   const rows = runScenario({
-    ...BASE, ipPrice: 600000,
+    ...BASE, ipPrice: 600000, propertyType: 'established-new',
     investmentReturn: 0.09, dividendYield: 0.04,
     cgtRules: 'post-budget', inflationRate: 0.025,
   });
   near(rows[0].cgtLiability, 15000 * 0.345, 50);
+});
+
+// ── Fair comparison (2026-11-28) ─────────────────────────────────────────────
+
+test('offset mode: the baseline keeps the offset cash and its interest saving', () => {
+  const off = runScenario({ ...BASE, mode: 'offset' });
+  const stk = runScenario({ ...BASE, mode: 'stocks' });
+  // Same recycling side; only the baseline differs
+  near(off[19].netWealthRecycling, stk[19].netWealthRecycling, 0.01);
+  assert.ok(off[0].netWealthBaseline > stk[0].netWealthBaseline + 99000, 'offset cash counted from year 1');
+  assert.ok(off[19].baselineBalance < stk[19].baselineBalance, 'offset cuts the baseline loan faster');
+  assert.ok(off[0].netWealthRecycling - off[0].netWealthBaseline < 15000, 'no instant $100k "gain"');
+});
+
+test('salary top-ups: the baseline pays the same extra money off its home loan', () => {
+  const rows = runScenario({ ...BASE, mode: 'stocks', investmentLoanTerm: 30 });
+  assert.ok(rows[0].netCashFlow < 0, 'negatively geared in year 1');
+  near(rows[0].salaryTopUp, -rows[0].netCashFlow, 0.01);
+  // baseline balance falls by its scheduled principal plus the top-up
+  const sched = BASE.monthlyRepayment * 12 - 600000 * 0.06;
+  near(rows[0].baselineBalance, 600000 - sched - rows[0].salaryTopUp, 1);
+});
+
+test('property mode models the whole property: rent, loan and value on the purchase price', () => {
+  const rows = runScenario({ ...PROP, stampDuty: 23400 });
+  near(rows[0].investmentValue, 630000, 1);
+  near(rows[0].investmentIncome, 630000 * 0.04, 1);
+  near(rows[0].deductibleInterest, (600000 + 23400) * 0.06, 1);
+  // property value less the whole investment loan and the home loan
+  near(rows[0].netWealthRecycling, 630000 - rows[0].deductibleBalance - rows[0].nonDeductibleBalance, 0.01);
+});
+
+test('established-new property: quarantined losses carry forward and reduce the CGT', () => {
+  const rows = runScenario({ ...PROP, propertyType: 'established-new', inflationRate: 0 });
+  assert.equal(rows[0].quarantinedLoss, 0);
+  assert.ok(rows[1].quarantinedLoss > 0);
+  assert.ok(rows[2].quarantinedLoss > rows[1].quarantinedLoss);
+  const noLoss = runScenario({ ...PROP, propertyType: 'established-new', inflationRate: 0, investmentRate: 0.01 });
+  // year 6: losses still carried forward reduce the gain; by year 16 later rent has used them all up
+  assert.ok(rows[5].cgtLiability < noLoss[5].cgtLiability, 'leftover losses reduce the taxable gain');
+  assert.equal(rows[19].quarantinedLoss, 0, 'used against later rent');
+});
+
+test('pre-budget comparison on a property: no quarantine, 50% discount', () => {
+  const rows = runScenario({ ...PROP, propertyType: 'established-new', cgtRules: 'pre-budget' });
+  assert.ok(rows.every(r => r.quarantinedLoss === 0));
+  near(rows[0].cgtLiability, 30000 * 0.5 * BASE.taxRate, 1);
 });

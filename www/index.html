@@ -180,14 +180,15 @@
 </header>
 <script src="/kv-banner.js"></script>
 
-<p class="disclaimer-banner">Important Disclaimer: We're still fine-tuning this tool, so please treat results as estimates. The calculations reflect broad 2026 Budget assumptions; however, upcoming legislative changes could greatly impact your specific situation. Use this as a general guide to understanding the 30% CGT floor and index-based tax shifts.</p>
+<p class="disclaimer-banner">Estimates only, using the 2026–27 Budget rules as announced, which may still change. General information, not financial advice.</p>
 
 <main>
   <div class="tabs">
-    <button class="tab-btn active" data-tab="offset">Offset Strategy</button>
-    <button class="tab-btn" data-tab="stocks">Equity → Stocks/ETFs</button>
-    <button class="tab-btn" data-tab="property">Equity → Property</button>
+    <button class="tab-btn active" data-tab="offset">Use my offset cash</button>
+    <button class="tab-btn" data-tab="stocks">Borrow against my home for shares</button>
+    <button class="tab-btn" data-tab="property">Borrow against my home for a property</button>
   </div>
+  <p class="tab-explainer" id="tabExplainer"></p>
 
   <div class="layout">
     <!-- ── Input panel ── -->
@@ -324,10 +325,6 @@
           <div class="derived" id="effectiveRateDisplay">Effective rate after tax: —</div>
           <div class="derived" id="invLoanRepayDisplay">Monthly interest (I/O): —</div>
         </div>
-        <div class="field">
-          <label>Investment Loan Term (years) <span class="tip" data-tip="Loan term for the investment split. Used to show indicative P&amp;I repayment. Calculation uses interest-only, which is standard for debt recycling.">?</span></label>
-          <input type="number" id="investmentLoanTerm" min="1" max="40" step="1" value="30">
-        </div>
       </div>
 
       <!-- Income -->
@@ -337,10 +334,6 @@
           <label>Annual Income ($) <span class="tip" data-tip="Your taxable income. Used to calculate your marginal tax rate.">?</span></label>
           <input type="text" inputmode="numeric" id="income" class="money-input" placeholder="120,000">
           <div class="derived" id="taxRateDerived">Marginal rate: —</div>
-        </div>
-        <div class="field">
-          <label>Override Tax Rate (%) <span class="tip" data-tip="Optional. Leave blank to use the derived marginal rate above.">?</span></label>
-          <input type="number" id="taxRateOverride" min="0" max="60" step="0.5" placeholder="Auto">
         </div>
       </div>
 
@@ -360,22 +353,35 @@
             <label>Franking (% franked) <span class="tip" data-tip="Percentage of dividends that carry franking credits (pre-paid 30% corporate tax). E.g. VAS is typically 70–100% franked. Set to 0 if you are unsure.">?</span></label>
             <input type="number" id="frankingPct" min="0" max="100" step="5" value="0" placeholder="0">
           </div>
-          <div class="field">
-            <label>CGT Rules <span class="tip" data-tip="From 1 July 2027, assets acquired after 12 May 2026 lose the 50% CGT discount. Gains are taxed at your marginal rate with a 30% minimum floor. Select pre-budget if modeling existing investments acquired before that date.">?</span></label>
-            <select id="cgtRules">
-              <option value="post-budget">Post-budget (acquired after 12 May 2026)</option>
-              <option value="pre-budget">Pre-budget (acquired before 12 May 2026)</option>
-            </select>
-          </div>
-        </div>
-        <div class="field" id="inflationRateField">
-          <label>Assumed Inflation (% p.a.) <span class="tip" data-tip="Used to index the cost base of investments for post-budget CGT calculations. Inflation indexation reduces your taxable capital gain. Applies to assets acquired after 12 May 2026 only.">?</span></label>
-          <input type="number" id="inflationRate" min="0" max="10" step="0.1" value="2.5">
         </div>
         <div class="field">
           <label>Projection Period: <span id="yearsLabel">20 years</span></label>
           <input type="range" id="years" min="5" max="30" step="1" value="20">
           <div class="range-row"><span>5 yrs</span><span>30 yrs</span></div>
+        </div>
+      </div>
+
+      <details class="advanced-details">
+        <summary>Advanced assumptions</summary>
+        <div class="advanced-fields">
+        <div class="field">
+          <label>Override Tax Rate (%) <span class="tip" data-tip="Optional. Leave blank to use the derived marginal rate above.">?</span></label>
+          <input type="number" id="taxRateOverride" min="0" max="60" step="0.5" placeholder="Auto">
+        </div>
+        <div class="field">
+          <label>Investment Loan Term (years) <span class="tip" data-tip="Term of the investment loan. The calculation repays it as principal and interest over this many years; the dividends, rent and tax savings help pay it.">?</span></label>
+          <input type="number" id="investmentLoanTerm" min="1" max="40" step="1" value="30">
+        </div>
+        <div class="field" id="cgtRulesField">
+          <label>CGT Rules <span class="tip" data-tip="From 1 July 2027, assets acquired after 12 May 2026 lose the 50% CGT discount. Gains are taxed at your marginal rate with a 30% minimum floor. Select pre-budget if modeling existing investments acquired before that date.">?</span></label>
+          <select id="cgtRules">
+            <option value="post-budget">Post-budget (acquired after 12 May 2026)</option>
+            <option value="pre-budget">Pre-budget (acquired before 12 May 2026)</option>
+          </select>
+        </div>
+        <div class="field" id="inflationRateField">
+          <label>Assumed Inflation (% p.a.) <span class="tip" data-tip="Used to index the cost base of investments for post-budget CGT calculations. Inflation indexation reduces your taxable capital gain. Applies to assets acquired after 12 May 2026 only.">?</span></label>
+          <input type="number" id="inflationRate" min="0" max="10" step="0.1" value="2.5">
         </div>
         <div class="field sensitivity-field">
           <label class="checkbox-label">
@@ -383,14 +389,16 @@
             Show ±2% return sensitivity
           </label>
         </div>
-      </div>
+        </div>
+      </details>
 
       <div id="lvr-warning" class="warning-banner warn" style="display:none"></div>
       <div id="repayment-warning" class="warning-banner warn" style="display:none">
         Monthly repayment is below the interest-only minimum — your loan balance will grow.
       </div>
 
-      <button class="btn-calculate" id="calculateBtn">Calculate</button>
+      <button class="btn-calculate" id="calculateBtn">Show results</button>
+      <p class="live-note">Results update as you change any number.</p>
       <button class="btn-reset" id="resetBtn">Reset to defaults</button>
 
     </aside>
@@ -400,7 +408,7 @@
       <button id="copyLinkBtn" class="kv-copy-link-btn" type="button">🔗 Create link to share this scenario</button>
 
       <div class="placeholder" id="placeholder">
-        Enter your details and click <strong>Calculate</strong> to see your debt recycling projection.
+        Working out your projection…
       </div>
 
       <div id="results" style="display:none; flex-direction:column; gap:14px;">
@@ -409,6 +417,7 @@
           <div id="printInputsGrid" class="print-inputs-grid"></div>
         </div>
 
+        <div class="verdict pass" id="verdict"></div>
         <div class="summary-cards">
           <div class="summary-card">
             <div class="card-label">Tax Saving / yr</div>
@@ -437,9 +446,10 @@
           </div>
         </div>
 
-        <div class="verdict pass" id="verdict"></div>
 
         <div id="outOfPocketNote" class="out-of-pocket-note" style="display:none"></div>
+
+        <div class="ww-card" id="withWithout"></div>
 
         <div class="chart-card">
           <h3>Loan Balance Over Time</h3>

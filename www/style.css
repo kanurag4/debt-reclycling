@@ -736,3 +736,61 @@ tbody tr:hover { background: var(--kv-card-2); }
   line-height: 1;
 }
 .kv-suggestion-close:hover { color: var(--kv-text); }
+
+/* ── Plainer page (2026-11-28) ── */
+.tab-explainer {
+  margin: -6px 0 16px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--kv-text);
+}
+.tab-btn { line-height: 1.3; }
+@media (max-width: 600px) {
+  .tabs { flex-direction: column; }
+  .tab-btn { padding: 10px 8px; min-height: 44px; }
+}
+
+.advanced-details {
+  border: 1px solid var(--kv-border);
+  border-radius: 8px;
+  padding: 0 12px;
+}
+.advanced-details summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--kv-primary);
+}
+.advanced-details .advanced-fields { padding-bottom: 8px; }
+
+.live-note {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  color: var(--kv-muted);
+  text-align: center;
+}
+
+.ww-card {
+  background: var(--kv-card);
+  border: 1px solid var(--kv-border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.ww-card h3 {
+  font-size: 0.88rem;
+  color: var(--kv-muted);
+  margin: 0 0 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.ww-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.ww-table th, .ww-table td { padding: 7px 6px; border-bottom: 1px solid var(--kv-border); text-align: right; }
+.ww-table th[scope="row"] { text-align: left; font-weight: 500; color: var(--kv-text); }
+.ww-table thead th { font-size: 0.78rem; color: var(--kv-muted); font-weight: 600; }
+.ww-table tfoot th, .ww-table tfoot td { font-weight: 700; border-bottom: none; }
+.ww-table .ww-owe { color: var(--kv-text); }
+.ww-table .ww-none { color: var(--kv-muted); }
+.ww-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--kv-muted); }
