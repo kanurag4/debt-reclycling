@@ -4,20 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f8fafc">
-  <title>Debt Recycling Calculator (Australia) — Turn Your Mortgage Into Deductible Debt | KashVector</title>
+  <title>Debt Recycling Calculator Australia, 2026 Rules | KashVector</title>
   <meta property="og:site_name" content="KashVector">
   <meta property="og:image" content="https://kashvector.com/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="KashVector — free stock valuation tools">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Debt Recycling Calculator (Australia) — Turn Your Mortgage Into Deductible Debt | KashVector">
-  <meta name="twitter:description" content="How much wealth could debt recycling build over your mortgage's life? Model it with 2026 ATO rules — negative gearing, CGT, franking credits. Free Australian calculator.">
+  <meta name="twitter:title" content="Debt Recycling Calculator Australia, 2026 Rules | KashVector">
+  <meta name="twitter:description" content="Debt recycling calculator for Australia: see in dollars how much better off you could be after 10-30 years, using the 2026-27 Budget tax rules. Free.">
   <meta name="twitter:image" content="https://kashvector.com/og-image.png">
-  <meta name="description" content="How much wealth could debt recycling build over your mortgage's life? Model it with 2026 ATO rules — negative gearing, CGT, franking credits. Free Australian calculator.">
+  <meta name="description" content="Debt recycling calculator for Australia: see in dollars how much better off you could be after 10-30 years, using the 2026-27 Budget tax rules. Free.">
   <link rel="canonical" href="https://kashvector.com/debt-recycling/">
-  <meta property="og:title" content="Debt Recycling Calculator (Australia) — Turn Your Mortgage Into Deductible Debt | KashVector">
-  <meta property="og:description" content="How much wealth could debt recycling build over your mortgage's life? Model it with 2026 ATO rules — negative gearing, CGT, franking credits. Free Australian calculator.">
+  <meta property="og:title" content="Debt Recycling Calculator Australia, 2026 Rules | KashVector">
+  <meta property="og:description" content="Debt recycling calculator for Australia: see in dollars how much better off you could be after 10-30 years, using the 2026-27 Budget tax rules. Free.">
   <meta property="og:url" content="https://kashvector.com/debt-recycling/">
   <meta property="og:type" content="website">
   <script type="application/ld+json">
@@ -165,8 +165,21 @@
   <link rel="stylesheet" href="/kv-shared.css">
   <link rel="stylesheet" href="/kv-glossary.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="/kv-simple.css">
   <link rel="icon" href="../debt-recycling-icon.svg">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Debt Recycling Calculator",
+    "url": "https://kashvector.com/debt-recycling/",
+    "description": "Model Australian debt recycling with an offset account, shares or an investment property, and see the result in dollars under the 2026-27 Budget tax rules.",
+    "applicationCategory": "FinanceApplication",
+    "operatingSystem": "Web",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "AUD" }
+  }
+  </script>
 </head>
 <body>
 
@@ -182,6 +195,131 @@
 
 <p class="disclaimer-banner">Estimates only, using the 2026–27 Budget rules as announced, which may still change. General information, not financial advice.</p>
 
+<section class="kvs" id="simple" aria-label="Simple calculator">
+  <h2 class="kvs-q">Could debt recycling leave you better off?</h2>
+  <p class="kvs-lead">Interest on your <strong>home loan</strong> can't be claimed on tax. Interest on a loan used to
+    <strong>invest</strong> can. Debt recycling swaps one for the other. Answer three questions and we'll show you,
+    in dollars, what it could mean for you.</p>
+  <div class="kvs-how" aria-label="How it works">
+    <div><b>1</b>You borrow money against your home and invest it.</div>
+    <div><b>2</b>The interest on that loan lowers your tax bill.</div>
+    <div><b>3</b>The tax you save and your investment income pay off your home loan faster.</div>
+  </div>
+
+  <div class="kvs-step">
+    <h3><span class="kvs-num">1</span>Your home loan</h3>
+    <p class="kvs-hint">Rough numbers are fine.</p>
+    <div class="kvs-row2">
+      <div class="kvs-field">
+        <label for="sLoan">How much do you still owe?</label>
+        <div class="kvs-money"><span>$</span><input id="sLoan" inputmode="numeric" autocomplete="off"></div>
+      </div>
+      <div class="kvs-field">
+        <label for="sRate">Your interest rate <span class="kvs-sub">It's on your loan statement</span></label>
+        <div class="kvs-money"><input id="sRate" class="kvs-nopre" inputmode="decimal" autocomplete="off"><span class="kvs-suffix">%</span></div>
+      </div>
+    </div>
+    <div class="kvs-field">
+      <label for="sIncome">Your income before tax <span class="kvs-sub">Sets how much tax you'd save</span></label>
+      <div class="kvs-money"><span>$</span><input id="sIncome" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <p class="kvs-worked" id="sRepayLine"></p>
+  </div>
+
+  <div class="kvs-step">
+    <h3><span class="kvs-num">2</span>Where would the money come from?</h3>
+    <p class="kvs-hint">Pick the one that sounds like you.</p>
+    <div class="kvs-choices" id="sMode" role="group" aria-label="Strategy">
+      <button type="button" class="kvs-choice" data-key="offset" aria-pressed="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <span><b>I have cash sitting in my offset account</b><small>Use it to pay down the home loan, then borrow it back to invest in shares.</small></span>
+      </button>
+      <button type="button" class="kvs-choice" data-key="stocks" aria-pressed="false">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+        <span><b>Borrow against my home to buy shares</b><small>A separate loan, secured on your home, used to buy shares or ETFs.</small></span>
+      </button>
+      <button type="button" class="kvs-choice" data-key="property" aria-pressed="false">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>
+        <span><b>Borrow against my home to buy a rental property</b><small>Your home's equity pays the deposit; a new loan covers the rest.</small></span>
+      </button>
+    </div>
+    <div class="kvs-field">
+      <label for="sAmount" id="sAmountLabel">How much is in your offset account?</label>
+      <div class="kvs-money"><span>$</span><input id="sAmount" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <div id="sPropQs" hidden>
+      <div class="kvs-row2">
+        <div class="kvs-field">
+          <label for="sPrice">Price of the rental property</label>
+          <div class="kvs-money"><span>$</span><input id="sPrice" inputmode="numeric" autocomplete="off"></div>
+        </div>
+        <div class="kvs-field">
+          <label for="sRentWk">Rent it would earn <span class="kvs-sub">per week</span></label>
+          <div class="kvs-money"><span>$</span><input id="sRentWk" inputmode="numeric" autocomplete="off"></div>
+        </div>
+      </div>
+      <div class="kvs-field">
+        <span class="kvs-label">What kind of property? <span class="kvs-sub">From 1 July 2027 the tax rules differ</span></span>
+        <div class="kvs-pills kvs-pills-2" id="sPropType" role="group" aria-label="Property type">
+          <button type="button" class="kvs-pill" data-key="established-new" aria-pressed="true"><b>Established home</b><small>bought after 12 May 2026</small></button>
+          <button type="button" class="kvs-pill" data-key="new-build" aria-pressed="false"><b>Brand-new build</b><small>bought after 12 May 2026</small></button>
+        </div>
+      </div>
+      <p class="kvs-worked" id="sPropLine"></p>
+    </div>
+  </div>
+
+  <div class="kvs-step">
+    <h3><span class="kvs-num">3</span>How do you think the investment will go?</h3>
+    <p class="kvs-hint">Nobody knows. Try all three and see how much the answer changes.</p>
+    <div class="kvs-pills" id="sOutlook" role="group" aria-label="Outlook">
+      <button type="button" class="kvs-pill" data-key="low" aria-pressed="false"><b>Cautious</b><small></small></button>
+      <button type="button" class="kvs-pill" data-key="mid" aria-pressed="true"><b>Middle</b><small></small></button>
+      <button type="button" class="kvs-pill" data-key="high" aria-pressed="false"><b>Hopeful</b><small></small></button>
+    </div>
+    <p class="kvs-custom" id="sCustom" hidden>You've set your own figures under Fine-tune. Pick one of these to go back to a preset.</p>
+    <div class="kvs-field">
+      <label for="sYears">Over how many years? <span class="kvs-sub" id="sYearsTxt"></span></label>
+      <input id="sYears" class="kvs-range" type="range" min="5" max="30" step="1">
+    </div>
+  </div>
+
+  <div class="kvs-answer" id="sAnswer" aria-live="polite">
+    <div class="kvs-eyebrow"></div>
+    <div class="kvs-big"></div>
+    <p class="kvs-answer-sub"></p>
+    <div class="kvs-cost" id="sCost" hidden>
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
+      <div><div class="kvs-amt" id="sCostAmt"></div><div id="sCostTxt" class="kvs-small"></div></div>
+    </div>
+  </div>
+
+  <div class="kvs-card">
+    <h3 id="sBarsTitle"></h3>
+    <div class="kvs-bars" id="sBars"></div>
+    <p class="kvs-note">What you'd own minus what you'd owe, leaving out your home (it's the same either way). Before tax on selling.</p>
+    <details class="kvs-more">
+      <summary>Show me the breakdown</summary>
+      <div id="sBreakdown" class="kvs-small"></div>
+    </details>
+  </div>
+
+  <div class="kvs-card">
+    <h3>When does it start to pay off?</h3>
+    <p id="sTlText" style="margin:0"></p>
+    <div class="kvs-timeline" id="sTl"></div>
+    <div class="kvs-axis"><span>Year 1</span><span id="sTlEnd"></span></div>
+    <p class="kvs-note">Each bar is how far ahead (green) or behind (red) debt recycling is in that year.</p>
+  </div>
+
+  <div class="kvs-card">
+    <h3>Before you decide: what could go wrong</h3>
+    <ul class="kvs-risks caution" id="sRisks"></ul>
+  </div>
+</section>
+
+<details class="kvs-finetune" id="fineTune">
+  <summary><span>Fine-tune the assumptions<small>Every setting, the charts and the year-by-year table</small></span></summary>
 <main>
   <div class="tabs">
     <button class="tab-btn active" data-tab="offset">Use my offset cash</button>
@@ -510,6 +648,7 @@
     </section>
   </div>
 </main>
+</details>
 
 <section class="tool-info">
   <div class="tool-about">
@@ -651,6 +790,7 @@
 <script src="calc/recycling.js"></script>
 <script src="/kv-glossary-data.js"></script>
 <script src="/kv-glossary.js"></script>
+<script src="/kv-simple.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

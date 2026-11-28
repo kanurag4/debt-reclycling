@@ -108,7 +108,7 @@ const DEFAULTS = {
   equityRelease: 100000, refinancingCosts: 0,
   equityReleaseP: 100000, ipPrice: 600000, rentalYield: 4.0, ipGrowth: 5.0, stampDuty: 0,
   maintenanceCost: 0, maintenanceCostManual: false,
-  propertyState: 'NSW', propertyType: 'existing', cgtRules: 'post-budget', inflationRate: 2.5,
+  propertyState: 'NSW', propertyType: 'established-new', cgtRules: 'post-budget', inflationRate: 2.5,
   investmentRate: 6.0, investmentLoanTerm: 30,
   income: 120000, taxRateOverride: '',
   investmentReturn: 7.0, dividendYield: 4.0, frankingPct: 0, years: 20,
@@ -121,6 +121,17 @@ const TAB_EXPLAINERS = {
   offset: 'You have cash in your offset account. Use it to pay down your home loan, then borrow the same amount back as a separate investment loan and buy shares. Interest on the investment loan is tax-deductible; interest on your home loan isn\'t.',
   stocks: 'Borrow against the equity in your home on a separate investment loan and buy shares or ETFs. The interest is tax-deductible, and dividends plus the tax saving go towards paying off your home loan faster.',
   property: 'Use the equity in your home for an investment property\'s deposit and stamp duty, and borrow the rest. Rent and tax savings help cover the loans, and the property\'s growth builds your wealth.',
+};
+
+// Simple layout presets (defined up here: onCalculate() runs during page load)
+const SIMPLE_OUTLOOK = {
+  shares:   { low: { ret: 5, div: 3.5 }, mid: { ret: 7, div: 4 }, high: { ret: 9, div: 4 } },  // total return, dividends %
+  property: { low: 3, mid: 5, high: 7 },                                                       // capital growth %
+};
+const SIMPLE_AMOUNT_LABELS = {
+  offset: 'How much is in your offset account?',
+  stocks: 'How much would you borrow to invest?',
+  property: "How much of your home's equity would you use? (deposit + stamp duty)",
 };
 
 const STAMP_DUTY_RATES = {
@@ -196,6 +207,7 @@ if (!isNative) {
 }
 // Results show straight away and follow every change (2026-11-28); the Calculate button still works.
 updateTabExplainer();
+initSimple();
 onCalculate(true);
 
 // ── Cross-tool scenario links & profile pre-fill ───────────────────────────────
@@ -584,7 +596,7 @@ function loadFromStorage() {
   els.dividendYield.value     = d.dividendYield;
   els.frankingPct.value          = d.frankingPct ?? 0;
   els.propertyState.value        = d.propertyState || 'NSW';
-  els.propertyType.value         = d.propertyType   || 'existing';
+  els.propertyType.value         = d.propertyType   || DEFAULTS.propertyType;
   els.cgtRules.value             = d.cgtRules        || 'post-budget';
   els.inflationRate.value        = d.inflationRate   ?? 2.5;
   els.years.value                = d.years;
@@ -668,10 +680,8 @@ function scheduleLiveCalc() {
   liveCalcTimer = setTimeout(() => onCalculate(true), 300);
 }
 
-// silent = live update (typing, tab switch, page load): never scrolls the page.
-function onCalculate(silent = false) {
-  saveToStorage();
-
+// Everything the engine needs, read from the form (shared by onCalculate and the simple view).
+function buildScenarioInputs() {
   const loanBalance      = parseMoney(els.loanBalance);
   const propertyValue    = parseMoney(els.propertyValue);
   const interestRate     = (parseFloat(els.interestRate.value) || 0) / 100;
@@ -711,9 +721,6 @@ function onCalculate(silent = false) {
     releaseAmount = equityGross;
   }
 
-  const interestOnlyMin = (loanBalance * interestRate) / 12;
-  els.repaymentWarning.style.display = monthlyRepayment < interestOnlyMin ? 'block' : 'none';
-
   const investmentLoanTerm = parseInt(els.investmentLoanTerm.value) || 30;
 
   const frankingPct = (parseFloat(els.frankingPct.value) || 0) / 100;
@@ -735,6 +742,18 @@ function onCalculate(silent = false) {
     stampDuty:    activeTab === 'property' ? parseMoney(els.stampDuty) : 0,
     propertyType: activeTab === 'property' ? els.propertyType.value : undefined,
   };
+  return scenarioInputs;
+}
+
+// silent = live update (typing, tab switch, page load): never scrolls the page.
+function onCalculate(silent = false) {
+  saveToStorage();
+
+  const scenarioInputs = buildScenarioInputs();
+  const { loanBalance, interestRate, monthlyRepayment, years, investmentReturn, propertyValue, releaseAmount } = scenarioInputs;
+
+  const interestOnlyMin = (loanBalance * interestRate) / 12;
+  els.repaymentWarning.style.display = monthlyRepayment < interestOnlyMin ? 'block' : 'none';
 
   const rows = runScenario(scenarioInputs);
   const rowsPreBudget = runScenario({ ...scenarioInputs, cgtRules: 'pre-budget', negativeGearingRestricted: false });
@@ -755,8 +774,165 @@ function onCalculate(silent = false) {
     els.lvrWarning.style.display = 'none';
   }
 
+  renderSimple(scenarioInputs, rows);   // first: a chart error in the full results must not blank the answer
   renderResults(rows, years, { totalTaxSaved, rowsHigh, rowsLow, rowsPreBudget });
   if (!silent) els.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── Simple layout (2026-11-28) ────────────────────────────────────────────────
+// Three plain steps at the top of the page, each a front-end for the real fields in "Fine-tune" (kv-simple.js links
+// them), and one answer drawn from the same engine run as the full results.
+function setFieldValue(el, v) {
+  el.value = v;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function simpleAmountField() {
+  return activeTab === 'offset' ? els.offsetBalance : activeTab === 'stocks' ? els.equityRelease : els.equityReleaseP;
+}
+function simpleOutlookKey() {
+  if (activeTab === 'property') {
+    const g = parseFloat(els.ipGrowth.value);
+    return Object.keys(SIMPLE_OUTLOOK.property).find(k => SIMPLE_OUTLOOK.property[k] === g) || null;
+  }
+  const r = parseFloat(els.investmentReturn.value), d = parseFloat(els.dividendYield.value);
+  return Object.keys(SIMPLE_OUTLOOK.shares).find(k => SIMPLE_OUTLOOK.shares[k].ret === r && SIMPLE_OUTLOOK.shares[k].div === d) || null;
+}
+function simpleWeeklyRent() {
+  return Math.round(parseMoney(els.ipPrice) * (parseFloat(els.rentalYield.value) || 0) / 100 / 52);
+}
+function simpleSetRentYield() {
+  const price = parseMoney(els.ipPrice);
+  if (price > 0) setFieldValue(els.rentalYield, (kvSimple.toNum($('sRentWk').value) * 52 / price * 100).toFixed(2));
+}
+
+function initSimple() {
+  if (!window.kvSimple || !$('simple')) return;
+  const S = window.kvSimple;
+  S.link($('sLoan'), els.loanBalance);
+  S.link($('sRate'), els.interestRate, { kind: 'number', decimals: 2 });
+  S.link($('sIncome'), els.income);
+  S.link($('sPrice'), els.ipPrice);
+  S.link($('sYears'), els.years, { kind: 'number', decimals: 0 });
+  $('sPrice').addEventListener('input', simpleSetRentYield);   // keep the weekly rent, recompute the yield
+  // Same parse as kvSimple.link: whole dollars, and an empty box changes nothing (blur puts the real value back)
+  $('sRentWk').addEventListener('input', () => { if (S.moneyBox($('sRentWk')) !== null) simpleSetRentYield(); });
+  $('sAmount').addEventListener('input', () => {
+    const n = S.moneyBox($('sAmount'));
+    if (n !== null) setFieldValue(simpleAmountField(), S.commas(n));
+  });
+  ['sRentWk', 'sAmount'].forEach(id => $(id).addEventListener('blur', scheduleLiveCalc));
+  S.group($('sMode'), key => { switchTab(key); saveToStorage(); });
+  S.group($('sOutlook'), key => {
+    if (activeTab === 'property') setFieldValue(els.ipGrowth, SIMPLE_OUTLOOK.property[key]);
+    else {
+      setFieldValue(els.investmentReturn, SIMPLE_OUTLOOK.shares[key].ret);
+      setFieldValue(els.dividendYield, SIMPLE_OUTLOOK.shares[key].div);
+    }
+  });
+  S.group($('sPropType'), key => setFieldValue(els.propertyType, key));
+}
+
+function renderSimple(inp, rows) {
+  if (!window.kvSimple || !$('simple') || !rows.length) return;
+  const S = window.kvSimple, money = S.money;
+  const isProp = activeTab === 'property';
+  const last = rows[rows.length - 1], n = rows.length;
+
+  // Keep the steps in step with the real fields (edits under Fine-tune, saved values, reset)
+  S.syncAll();
+  const keep = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  keep('sAmount', parseMoney(simpleAmountField()) ? S.commas(parseMoney(simpleAmountField())) : '');
+  keep('sRentWk', simpleWeeklyRent() ? S.commas(simpleWeeklyRent()) : '');
+  S.press($('sMode'), activeTab);
+  $('sPropQs').hidden = !isProp;
+  $('sAmountLabel').textContent = SIMPLE_AMOUNT_LABELS[activeTab];
+  const okey = simpleOutlookKey();
+  S.press($('sOutlook'), okey);
+  $('sCustom').hidden = !!okey;
+  S.press($('sPropType'), els.propertyType.value);
+  $('sOutlook').querySelectorAll('[data-key]').forEach(b => {
+    b.querySelector('small').textContent = isProp
+      ? `property grows ${SIMPLE_OUTLOOK.property[b.dataset.key]}% a year`
+      : `shares return ${SIMPLE_OUTLOOK.shares[b.dataset.key].ret}% a year`;
+  });
+  $('sYearsTxt').textContent = `${n} years`;
+  $('sRepayLine').innerHTML = `Your repayment: about <b>${money(inp.monthlyRepayment)} a month</b>` +
+    (repaymentManual ? ' (the figure you set under Fine-tune).' : ` (worked out from a ${parseInt(els.loanTerm.value) || 30}-year loan; change it under Fine-tune).`);
+  if (isProp) {
+    const rentYr = inp.ipPrice * inp.dividendYield;
+    const typeNote = els.propertyType.value === 'existing' ? ' Set under Fine-tune: a property you already owned before 12 May 2026.' : '';
+    $('sPropLine').innerHTML = `That's about <b>${money(rentYr)} a year</b> in rent (${(inp.dividendYield * 100).toFixed(1)}% of the price). ` +
+      `We've allowed ${money(inp.stampDuty)} stamp duty (${escapeHtml(els.propertyState.value)}) and ${money(inp.maintenanceCost)} a year for rates, insurance and repairs.${typeNote}`;
+  }
+
+  // The answer (RAG)
+  const gain = last.netWealthRecycling - last.netWealthBaseline;
+  const gainCgt = last.netWealthAfterCGT - last.netWealthBaseline;
+  const monthlyTopUp = Math.max(0, -rows[0].netCashFlow) / 12;
+  const topUpYears = rows.filter(r => r.netCashFlow < 0).length;
+  // Green only when it is well ahead and still ahead after tax on selling; ahead before tax but behind after = amber.
+  S.answer($('sAnswer'), {
+    tone: gain <= 0 ? 'bad' : gainCgt <= 0 ? 'meh' : gain > 50000 ? 'good' : 'meh',
+    eyebrow: `After ${n} years`,
+    big: gain >= 0 ? `About ${money(gain)} better off` : `About ${money(gain)} worse off`,
+    sub: gain < 0 ? 'than if you left things as they are, with these numbers.'
+      : gainCgt > 0 ? `than if you left things as they are, and still about ${money(gainCgt)} ahead after tax if you sold everything then.`
+      : `than if you left things as they are. But if you sold everything then, tax on the profit would leave you about ${money(gainCgt)} behind.`,
+  });
+  $('sCost').hidden = !(monthlyTopUp > 0);
+  if (monthlyTopUp > 0) {
+    $('sCostAmt').textContent = `${money(monthlyTopUp)} a month`;
+    $('sCostTxt').textContent = `from your pay to start with. The investment doesn't cover its own loan at first${topUpYears < n ? `; this shrinks over about ${topUpYears} years` : ''}.`;
+  }
+
+  // With / without
+  $('sBarsTitle').textContent = `Where you'd be in ${n} years`;
+  S.bars($('sBars'), [
+    { label: 'With debt recycling', value: last.netWealthRecycling, cls: '' },
+    { label: 'Without', value: last.netWealthBaseline, cls: 'alt' },
+  ]);
+  const inv = isProp ? 'Rental property worth' : 'Shares worth';
+  $('sBreakdown').innerHTML = `<p><b>With debt recycling:</b> ${inv} ${money(last.investmentValue)}${last.recyclerCash > 0 ? `, savings ${money(last.recyclerCash)}` : ''};
+    you'd still owe ${money(last.nonDeductibleBalance)} on your home and ${money(last.deductibleBalance)} on the investment loan.</p>
+    <p><b>Without:</b> you'd still owe ${money(last.baselineBalance)} on your home${last.baselineAssets > 0 ? ` and have ${money(last.baselineAssets)} in cash` : ''}.
+    (This side also gets the same extra money from your pay, used to pay off the home loan.)</p>`;
+
+  // When does it pay off
+  const gaps = rows.map(r => r.netWealthRecycling - r.netWealthBaseline);
+  S.timeline($('sTl'), gaps);
+  $('sTlEnd').textContent = `Year ${n}`;
+  const firstAhead = rows.findIndex(r => r.netWealthRecycling > r.netWealthBaseline);
+  const stays = firstAhead >= 0 && gaps.slice(firstAhead).every(g => g > 0);
+  $('sTlText').textContent = firstAhead === 0 && stays ? 'With these numbers it is ahead from the first year, and the lead grows over time.'
+    : firstAhead > 0 && stays ? `With these numbers it's behind for the first ${firstAhead > 1 ? firstAhead + ' years' : 'year'}, then pulls ahead.`
+    : firstAhead >= 0 ? 'With these numbers it moves between ahead and behind; check the bars.'
+    : 'With these numbers it never pulls ahead.';
+
+  // What could go wrong, with a real cautious-case number
+  // The worse case is always worse than the user's own figures: 2 points lower, or the Cautious preset if that is lower.
+  const growthNow = isProp ? inp.investmentReturn - inp.dividendYield : inp.investmentReturn;
+  const worseRate = Math.max(0, Math.min(growthNow - 0.02, (isProp ? SIMPLE_OUTLOOK.property.low : SIMPLE_OUTLOOK.shares.low.ret) / 100));
+  const low = isProp
+    ? { ...inp, investmentReturn: worseRate + inp.dividendYield }
+    : { ...inp, investmentReturn: worseRate, dividendYield: Math.min(inp.dividendYield, SIMPLE_OUTLOOK.shares.low.div / 100) };
+  const bad = runScenario(low), badLast = bad[bad.length - 1];
+  const badGain = badLast.netWealthRecycling - badLast.netWealthBaseline;
+  const cautious = (badGain >= 0 ? `only ${money(badGain)} ahead` : `${money(badGain)} behind`) +
+    ` (${isProp ? 'growth' : 'returns'} of ${+(worseRate * 100).toFixed(1)}% a year)`;
+  // Stocks: the whole amount borrowed (recycleAmount is after refinancing costs)
+  const debt = isProp ? inp.ipPrice + inp.stampDuty : activeTab === 'stocks' ? inp.releaseAmount : inp.recycleAmount;
+  S.list($('sRisks'), [
+    `<b>You'd owe more for longer.</b> About ${money(debt)} of new investment debt, on top of your home loan.`,
+    isProp
+      ? `<b>Property can sit empty or fall in value.</b> In a worse case you'd end up ${cautious}.`
+      : `<b>Shares go down as well as up</b>, sometimes 30% in a bad year. In a worse case you'd end up ${cautious}.`,
+    monthlyTopUp > 0
+      ? `<b>It needs money from your pay.</b> About ${money(monthlyTopUp)} a month at the start. If your income drops, you still have to find it.`
+      : '<b>Interest rates can rise.</b> Higher rates make the investment loan cost more.',
+    '<b>It only works if you stick with it.</b> Selling early, or in a bad year, can turn a gain into a loss.',
+    '<b>Tax rules can change.</b> These numbers use the 2026–27 Budget rules as announced.',
+  ]);
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────

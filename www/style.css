@@ -794,3 +794,6 @@ tbody tr:hover { background: var(--kv-card-2); }
 .ww-table .ww-owe { color: var(--kv-text); }
 .ww-table .ww-none { color: var(--kv-muted); }
 .ww-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--kv-muted); }
+
+/* Simple layout (2026-11-28): the step 2 choices replace the strategy tabs inside Fine-tune */
+.kvs-finetune .tabs, .kvs-finetune .tab-explainer { display: none; }
