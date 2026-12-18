@@ -814,6 +814,9 @@ function initSimple() {
   S.link($('sIncome'), els.income);
   S.link($('sPrice'), els.ipPrice);
   S.link($('sYears'), els.years, { kind: 'number', decimals: 0 });
+  // The investment loan is a real loan: its own rate, repaid principal and interest over its own term (2026-12-18)
+  S.link($('sInvRate'), els.investmentRate, { kind: 'number', decimals: 2 });
+  S.link($('sInvTerm'), els.investmentLoanTerm, { kind: 'number', decimals: 0 });
   $('sPrice').addEventListener('input', simpleSetRentYield);   // keep the weekly rent, recompute the yield
   // Same parse as kvSimple.link: whole dollars, and an empty box changes nothing (blur puts the real value back)
   $('sRentWk').addEventListener('input', () => { if (S.moneyBox($('sRentWk')) !== null) simpleSetRentYield(); });

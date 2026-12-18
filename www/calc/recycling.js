@@ -4,7 +4,11 @@
 //   • Same money on both sides. When recycling costs more than it brings in (negatively geared), the shortfall
 //     comes from salary; the "don't recycle" baseline gets that same salary money as extra home-loan repayments.
 //   • Offset mode: without recycling the cash stays in the offset — it cuts the home loan's interest and is still
-//     the household's money, so the baseline keeps both.
+//     the household's money, so the baseline keeps both. The offset cash pays the home loan down; the same amount is
+//     borrowed back as the investment loan.
+//   • Shares mode (2026-12-18): money borrowed against the home is a SECOND loan, the investment loan. It pays none
+//     of the home loan off, so both sides start with the whole home loan (it used to start at loanBalance −
+//     recycleAmount: an instant "gain" of everything borrowed), and the amount is not capped at the home loan.
 //   • Property mode models the whole property: the released equity pays the deposit and stamp duty, an investment
 //     loan covers the rest, rent and costs are on the property's value, and CGT is on the property's own gain.
 //   • Established property bought after 12 May 2026: losses above the rent are quarantined from year 2 (1 July
@@ -96,9 +100,11 @@ function runScenario(inputs) {
   const preRules           = cgtRules === 'pre-budget';
   const quarantine         = isProperty && propertyType === 'established-new' && !preRules;
 
-  // Offset/stocks: can't recycle more than the home loan. Property: the released equity funds the deposit and stamp
-  // duty; the investment loan covers the rest, so the deductible debt is the whole price plus stamp duty.
-  const recycleAmount = isProperty ? 0 : Math.min(inputs.recycleAmount ?? 0, loanBalance);
+  // Offset: can't recycle more than the home loan (the offset cash pays it down). Shares: a separate loan of the
+  // amount borrowed. Property: the released equity funds the deposit and stamp duty; the investment loan covers the
+  // rest, so the deductible debt is the whole price plus stamp duty.
+  const isOffset = mode === 'offset';
+  const recycleAmount = isProperty ? 0 : isOffset ? Math.min(inputs.recycleAmount ?? 0, loanBalance) : Math.max(inputs.recycleAmount ?? 0, 0);
   const startDeductible = isProperty ? ipPrice + stampDuty : recycleAmount;
 
   const annualInvRepayment = investmentLoanTerm
@@ -110,7 +116,7 @@ function runScenario(inputs) {
     : false;
 
   // Recycling side
-  let nonDeductible   = loanBalance - recycleAmount;
+  let nonDeductible   = isOffset ? loanBalance - recycleAmount : loanBalance;
   let deductible      = startDeductible;
   let investmentValue = isProperty ? ipPrice : recycleAmount;
   let recyclerCash    = 0;        // spare cash once the home loan is gone

@@ -47,8 +47,8 @@ test('recycleAmount=0 → deductibleBalance stays 0', () => {
 });
 
 // Edge: recycleAmount = full loan
-test('recycleAmount = full loan → nonDeductible starts at 0', () => {
-  const rows = runScenario({ ...BASE, recycleAmount: 600000 });
+test('offset mode, recycleAmount = full loan → nonDeductible starts at 0', () => {
+  const rows = runScenario({ ...BASE, mode: 'offset', recycleAmount: 600000 });
   assert.equal(rows[0].nonDeductibleBalance, 0);
 });
 
@@ -311,8 +311,9 @@ test('property tab CGT with 2.5% inflation: indexed gain reduces liability', () 
 test('offset mode: the baseline keeps the offset cash and its interest saving', () => {
   const off = runScenario({ ...BASE, mode: 'offset' });
   const stk = runScenario({ ...BASE, mode: 'stocks' });
-  // Same recycling side; only the baseline differs
-  near(off[19].netWealthRecycling, stk[19].netWealthRecycling, 0.01);
+  // Offset: the cash pays the home loan down and is borrowed back. Shares: a second loan, the home loan stays whole.
+  assert.ok(off[0].nonDeductibleBalance < stk[0].nonDeductibleBalance - 99000, 'offset cash pays the home loan down');
+  near(off[0].deductibleBalance, stk[0].deductibleBalance, 0.01);
   assert.ok(off[0].netWealthBaseline > stk[0].netWealthBaseline + 99000, 'offset cash counted from year 1');
   assert.ok(off[19].baselineBalance < stk[19].baselineBalance, 'offset cuts the baseline loan faster');
   assert.ok(off[0].netWealthRecycling - off[0].netWealthBaseline < 15000, 'no instant $100k "gain"');
@@ -351,4 +352,29 @@ test('pre-budget comparison on a property: no quarantine, 50% discount', () => {
   const rows = runScenario({ ...PROP, propertyType: 'established-new', cgtRules: 'pre-budget' });
   assert.ok(rows.every(r => r.quarantinedLoss === 0));
   near(rows[0].cgtLiability, 30000 * 0.5 * BASE.taxRate, 1);
+});
+
+// ── Shares mode: the borrowed money is a SECOND loan (2026-12-18) ────────────
+// Borrowing against the home to buy shares adds an investment loan; it pays none of the home loan off. Before this
+// fix the recycler's home loan started at loanBalance − recycleAmount, an instant gain of the whole amount borrowed
+// (recording 18 Dec: $221,594 ahead after year 1 on a $200,000 loan, $624,019 after 13 years).
+const REC = { loanBalance: 800000, interestRate: 0.0629, investmentRate: 0.0613, investmentLoanTerm: 30,
+  monthlyRepayment: 5297, taxRate: 0.47, investmentReturn: 0.09, dividendYield: 0.04, frankingPct: 0.7,
+  years: 13, propertyValue: 1300000, cgtRules: 'post-budget', inflationRate: 0.03 };
+
+test('shares mode: the home loan stays whole; the investment loan is added on top', () => {
+  const rows = runScenario({ ...REC, mode: 'stocks', recycleAmount: 200000, releaseAmount: 200000 });
+  const y1 = rows[0];
+  // both sides pay the same scheduled repayment on the same $800,000; the recycler adds any surplus income
+  assert.ok(y1.nonDeductibleBalance > 780000, `home loan after year 1 ${y1.nonDeductibleBalance.toFixed(0)}`);
+  near(y1.deductibleBalance, 200000, 5000);
+  // year-1 gap is what the shares did in one year, not the amount borrowed
+  const gap1 = y1.netWealthRecycling - y1.netWealthBaseline;
+  assert.ok(Math.abs(gap1) < 25000, `year-1 gap ${gap1.toFixed(0)}`);
+});
+
+test('shares mode borrowing more than the home loan owes is allowed (no cap at the loan balance)', () => {
+  const rows = runScenario({ ...REC, loanBalance: 100000, monthlyRepayment: 800, mode: 'stocks',
+    recycleAmount: 200000, releaseAmount: 200000, years: 1 });
+  near(rows[0].deductibleBalance, 200000, 5000);
 });
