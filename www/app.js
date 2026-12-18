@@ -688,7 +688,7 @@ function buildScenarioInputs() {
   const monthlyRepayment = parseMoney(els.monthlyRepayment);
   const income           = parseMoney(els.income);
   const years            = parseInt(els.years.value) || 20;
-  const investmentRate   = (parseFloat(els.investmentRate.value) || 0) / 100;
+  const investmentRate   = Math.max(parseFloat(els.investmentRate.value) || 0, 0) / 100;
 
   let investmentReturn, dividendYield;
   if (activeTab === 'property') {
@@ -721,7 +721,8 @@ function buildScenarioInputs() {
     releaseAmount = equityGross;
   }
 
-  const investmentLoanTerm = parseInt(els.investmentLoanTerm.value) || 30;
+  // Repaid principal and interest over 1-40 whole years (owner, 2026-12-18): 0, negative or blank never means "free".
+  const investmentLoanTerm = clampLoanTerm(els.investmentLoanTerm.value);
 
   const frankingPct = (parseFloat(els.frankingPct.value) || 0) / 100;
   const maintenanceCost = activeTab === 'property' ? parseMoney(els.maintenanceCost) : 0;
@@ -743,6 +744,12 @@ function buildScenarioInputs() {
     propertyType: activeTab === 'property' ? els.propertyType.value : undefined,
   };
   return scenarioInputs;
+}
+
+// Investment loan term as the engine uses it: whole years, 1-40, blank or unreadable = 30.
+function clampLoanTerm(v) {
+  const n = Math.round(parseFloat(v));
+  return Number.isFinite(n) ? Math.min(Math.max(n, 1), 40) : 30;
 }
 
 // silent = live update (typing, tab switch, page load): never scrolls the page.
@@ -815,8 +822,8 @@ function initSimple() {
   S.link($('sPrice'), els.ipPrice);
   S.link($('sYears'), els.years, { kind: 'number', decimals: 0 });
   // The investment loan is a real loan: its own rate, repaid principal and interest over its own term (2026-12-18)
-  S.link($('sInvRate'), els.investmentRate, { kind: 'number', decimals: 2 });
-  S.link($('sInvTerm'), els.investmentLoanTerm, { kind: 'number', decimals: 0 });
+  S.link($('sInvRate'), els.investmentRate, { kind: 'number', decimals: 2, toReal: v => Math.max(v, 0) });
+  S.link($('sInvTerm'), els.investmentLoanTerm, { kind: 'number', decimals: 0, toReal: clampLoanTerm });
   $('sPrice').addEventListener('input', simpleSetRentYield);   // keep the weekly rent, recompute the yield
   // Same parse as kvSimple.link: whole dollars, and an empty box changes nothing (blur puts the real value back)
   $('sRentWk').addEventListener('input', () => { if (S.moneyBox($('sRentWk')) !== null) simpleSetRentYield(); });
@@ -926,7 +933,10 @@ function renderSimple(inp, rows) {
   // Stocks: the whole amount borrowed (recycleAmount is after refinancing costs)
   const debt = isProp ? inp.ipPrice + inp.stampDuty : activeTab === 'stocks' ? inp.releaseAmount : inp.recycleAmount;
   S.list($('sRisks'), [
-    `<b>You'd owe more for longer.</b> About ${money(debt)} of new investment debt, on top of your home loan.`,
+    activeTab === 'offset'
+      // Offset: the cash pays the home loan down and is borrowed back, so total debt doesn't change (peer review 2026-12-18)
+      ? `<b>Your cash buffer goes.</b> You swap ${money(debt)} of offset cash for ${money(debt)} of investment debt. Your total debt doesn't fall, and that cash is no longer there for emergencies.`
+      : `<b>You'd owe more for longer.</b> About ${money(debt)} of new investment debt, on top of your home loan.`,
     isProp
       ? `<b>Property can sit empty or fall in value.</b> In a worse case you'd end up ${cautious}.`
       : `<b>Shares go down as well as up</b>, sometimes 30% in a bad year. In a worse case you'd end up ${cautious}.`,

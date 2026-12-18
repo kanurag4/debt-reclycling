@@ -378,3 +378,31 @@ test('shares mode borrowing more than the home loan owes is allowed (no cap at t
     recycleAmount: 200000, releaseAmount: 200000, years: 1 });
   near(rows[0].deductibleBalance, 200000, 5000);
 });
+
+// Peer review 2026-12-18 follow-ups
+test('shares mode: refinancing costs are borrowed too -- the loan is the gross amount, the shares the net', () => {
+  const rows = runScenario({ ...REC, mode: 'stocks', recycleAmount: 190000, releaseAmount: 200000, years: 1 });
+  // year-1 loan = $200,000 less one year of principal on a 30-year P&I loan at 6.13%
+  assert.ok(rows[0].deductibleBalance > 197000, `investment loan ${rows[0].deductibleBalance.toFixed(0)}`);
+  near(rows[0].investmentValue, 190000 * (1 + 0.09 - 0.04), 1);
+});
+
+test('no refinancing costs: offset and shares give the same gain (same total debt either way)', () => {
+  const g = rows => rows[12].netWealthRecycling - rows[12].netWealthBaseline;
+  const off = runScenario({ ...REC, mode: 'offset', recycleAmount: 200000 });
+  const stk = runScenario({ ...REC, mode: 'stocks', recycleAmount: 200000, releaseAmount: 200000 });
+  near(g(off), g(stk), 1);
+});
+
+test('shares mode at the full home loan amount keeps the home loan whole', () => {
+  const rows = runScenario({ ...REC, mode: 'stocks', recycleAmount: 800000, releaseAmount: 800000, years: 1 });
+  assert.ok(rows[0].nonDeductibleBalance > 780000);
+});
+
+test('a term of 0 or less is never a free loan: interest is still charged', () => {
+  for (const investmentLoanTerm of [0, -5]) {
+    const rows = runScenario({ ...REC, mode: 'stocks', recycleAmount: 200000, releaseAmount: 200000, investmentLoanTerm, years: 2 });
+    near(rows[0].deductibleInterest, 200000 * 0.0613, 1);
+    near(rows[0].investmentLoanMonthlyRepayment * 12, 200000 * 0.0613, 1);   // interest-only, never 0
+  }
+});

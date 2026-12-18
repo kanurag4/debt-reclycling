@@ -20,10 +20,11 @@
 //   interestRate        - home loan annual rate (e.g. 0.06)
 //   monthlyRepayment    - scheduled monthly repayment on the home loan
 //   recycleAmount       - offset/stocks: amount invested (offset balance, or equity released less refinancing costs)
-//   releaseAmount       - equity released (stocks/property); LVR check
+//   releaseAmount       - equity released (stocks/property); LVR check; stocks: the investment loan (gross, so
+//                         refinancing costs are borrowed too -- their 5-year tax deduction is not modelled)
 //   propertyValue       - home value, for the LVR check
 //   investmentRate      - investment loan annual rate (default interestRate)
-//   investmentLoanTerm  - investment loan term in years (P&I); null = interest-only
+//   investmentLoanTerm  - investment loan term in years (P&I); null, 0 or less = interest-only (the page clamps 1-40)
 //   taxRate             - marginal tax rate (e.g. 0.32)
 //   investmentReturn    - shares: total annual return (e.g. 0.07)
 //   dividendYield       - shares: part of the return paid as dividends (e.g. 0.04)
@@ -104,10 +105,19 @@ function runScenario(inputs) {
   // amount borrowed. Property: the released equity funds the deposit and stamp duty; the investment loan covers the
   // rest, so the deductible debt is the whole price plus stamp duty.
   const isOffset = mode === 'offset';
-  const recycleAmount = isProperty ? 0 : isOffset ? Math.min(inputs.recycleAmount ?? 0, loanBalance) : Math.max(inputs.recycleAmount ?? 0, 0);
-  const startDeductible = isProperty ? ipPrice + stampDuty : recycleAmount;
+  let recycleAmount, startDeductible;
+  if (isProperty) {
+    recycleAmount = 0;
+    startDeductible = ipPrice + stampDuty;
+  } else if (isOffset) {
+    recycleAmount = Math.min(inputs.recycleAmount ?? 0, loanBalance);
+    startDeductible = recycleAmount;
+  } else {
+    recycleAmount = Math.max(inputs.recycleAmount ?? 0, 0);
+    startDeductible = Math.max(releaseAmount || 0, recycleAmount);   // the whole amount borrowed, costs included
+  }
 
-  const annualInvRepayment = investmentLoanTerm
+  const annualInvRepayment = investmentLoanTerm > 0
     ? _pmt(startDeductible, investmentRate, investmentLoanTerm) * 12
     : null;
 
@@ -123,7 +133,7 @@ function runScenario(inputs) {
   let quarantined     = 0;        // carried-forward rental losses (established-new)
 
   // Baseline ("don't recycle"): offset mode keeps the cash in the offset
-  const baselineOffset = mode === 'offset' ? recycleAmount : 0;
+  const baselineOffset = isOffset ? recycleAmount : 0;
   let baselineBalance  = loanBalance;
   let baselineCash     = 0;       // salary top-ups once the baseline home loan is gone
 
